@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "vp run dev",
     "build": "vp pack",
-    "docs:build": "vp run build",
+    "docs:build": "pnpm --filter @sniperkit/docs build",
     "test": "vp test --run",
     "check": "vp check"
   },

@@ -6,6 +6,8 @@ export default defineConfig({
   title: "SniperKit",
   icon: "/sniperkit-logo.svg",
   description: "弹簧滚动交互套件 —— 框架无关核心 + React 绑定",
+  // GitHub Pages 项目站路径（https://superbigsniper.github.io/sniperKit/）
+  base: "/sniperKit/",
   plugins: [pluginPreview()],
   themeConfig: {
     nav: [
@@ -15,7 +17,7 @@ export default defineConfig({
         text: "生态",
         items: [
           { text: "sniperkit-core", link: "/guide/core-api/" },
-          { text: "GitHub", link: "https://github.com/sniper/sniperkit" },
+          { text: "GitHub", link: "https://github.com/SuperBigSniper/sniperKit" },
         ],
       },
     ],
@@ -42,7 +44,9 @@ export default defineConfig({
         },
       ],
     },
-    socialLinks: [{ icon: "github", mode: "link", content: "https://github.com/sniper/sniperkit" }],
+    socialLinks: [
+      { icon: "github", mode: "link", content: "https://github.com/SuperBigSniper/sniperKit" },
+    ],
     footer: {
       message: "Released under the MIT License.",
       copyright: "Copyright © 2027 SniperKit contributors",
