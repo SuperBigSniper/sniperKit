@@ -59,6 +59,12 @@ export interface SpringScrollOptions {
   zoomDamping?: number;
   /** 媒体的匹配选择器，默认 [data-spring-media-inner] */
   mediaSelector?: string;
+  /**
+   * 外部测量源：返回卡片元素在内容流里的 top / height（px）。
+   * 虚拟化等场景下卡片由 transform 定位、offsetTop 链失效时，
+   * 由调用方提供真实位置；返回 null / 非法值时退回内部 offsetTop 测量
+   */
+  measureItem?: (el: HTMLElement) => { top: number; height: number } | null;
   /** 位移变化回调，offset 为负数，0 表示顶部 */
   onScroll?: (offset: number, maxOffset: number) => void;
 }
@@ -87,7 +93,7 @@ export interface SpringScrollInstance {
 
 /** 默认配置（与文档中的各参数默认值一一对应） */
 export const defaultSpringScrollOptions: Required<
-  Omit<SpringScrollOptions, "damping" | "zoomDamping" | "onScroll">
+  Omit<SpringScrollOptions, "damping" | "zoomDamping" | "onScroll" | "measureItem">
 > = {
   stiffness: 260,
   mass: 1,
@@ -111,8 +117,11 @@ export const defaultSpringScrollOptions: Required<
 };
 
 /** 解析后的完整配置：damping / zoomDamping 已落到具体数值 */
-export interface ResolvedOptions extends Required<Omit<SpringScrollOptions, "onScroll">> {
+export interface ResolvedOptions extends Required<
+  Omit<SpringScrollOptions, "onScroll" | "measureItem">
+> {
   onScroll?: (offset: number, maxOffset: number) => void;
+  measureItem?: (el: HTMLElement) => { top: number; height: number } | null;
 }
 
 /** 根据传入配置解析出运行时用的完整配置（含默认的临界阻尼推导） */

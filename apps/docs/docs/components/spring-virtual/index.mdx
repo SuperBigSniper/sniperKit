@@ -1,0 +1,126 @@
+# SpringScrollVirtual
+
+带弹簧阻尼的**虚拟滚动容器**：TanStack Virtual 负责窗口化和动态测量，
+sniperkit 引擎负责弹簧手感、卡片交错滞后与媒体缩放。
+
+超长列表（上千条、重媒体内容）用它——DOM 里始终只有视口附近的几十张卡片，
+滚动帧不经过 React 重渲染（`directDomUpdates` 直接改写行 transform），
+弹簧动画照常直接驱动 DOM。
+
+## 基础示例
+
+60 条虚拟卡片：滚轮 / 拖拽滚动，卡片交错滞后，上下渐隐遮罩。
+打开控制台可以看到视口外没有多余的 DOM 节点。
+
+```tsx preview
+import { SpringScrollVirtual, SpringItem, SpringMedia } from "sniperkit-react";
+import "sniperkit-react/styles.css";
+
+const COUNT = 60;
+
+export default function Demo() {
+  return (
+    <SpringScrollVirtual
+      height={420}
+      count={COUNT}
+      estimateSize={() => 118}
+      gap={16}
+      overscan={4}
+      fadeTop={84}
+      fadeBottom={84}
+    >
+      {(index) => {
+        const hue = (index * 23) % 360;
+        return (
+          <SpringItem
+            as="article"
+            style={{
+              height: 118,
+              display: "flex",
+              gap: 16,
+              alignItems: "center",
+              padding: 16,
+              borderRadius: 16,
+              background: "rgba(120, 120, 128, 0.12)",
+            }}
+          >
+            <SpringMedia style={{ width: 96, height: 84, borderRadius: 12, flexShrink: 0 }}>
+              <div
+                style={{
+                  width: "100%",
+                  height: "100%",
+                  background: `linear-gradient(135deg, hsl(${hue} 70% 62%), hsl(${(hue + 60) % 360} 70% 45%))`,
+                }}
+              />
+            </SpringMedia>
+            <div>
+              <h3 style={{ margin: 0 }}>
+                卡片 {index + 1} / {COUNT}
+              </h3>
+              <p style={{ margin: "4px 0 0", opacity: 0.6, fontSize: 13 }}>
+                虚拟化 + 交错滞后 + 边缘媒体缩放同时工作
+              </p>
+            </div>
+          </SpringItem>
+        );
+      }}
+    </SpringScrollVirtual>
+  );
+}
+```
+
+## 与 SpringScroll 的分工
+
+| 场景                | 建议                                                           |
+| ------------------- | -------------------------------------------------------------- |
+| 列表 ≤ 一两百条     | 用 `SpringScroll`，全部卡片真实存在，交错效果最完整            |
+| 上千条 / 重媒体卡片 | 用 `SpringScrollVirtual`，DOM 只有可见范围，内存与渲染成本恒定 |
+
+引擎配置（物理、交错、媒体缩放）两个组件完全一致，直接照搬。
+
+## 工作原理
+
+了解这几条可以避开集成时的坑：
+
+- **两层 transform**：组件内部为每条渲染一个绝对定位的行包装层（virtualizer 写
+  `translateY` 定位），交错滞后写在里面的 `SpringItem` 上。两层互不干扰，
+  **不要**把行定位和卡片合并到同一个元素上
+- **测量走 virtualizer**：虚拟化下 `offsetTop` 链失效，引擎通过内部测量源读取
+  virtualizer 的 `item.start` / `item.size`；行高由 `measureElement` 动态测量，
+  所以 `estimateSize` 给偏大估值能减少落位跳动
+- **行间距用 `gap`**：动态测量按 border box 计算，margin 不参与行定位，
+  用 margin 拉间距会让相邻行重叠
+- **滚动帧零 React 开销**：偏移变化由 virtualizer 直接写 DOM（`directDomUpdates`），
+  只有可见范围 / 总高度变化才触发 React 重渲染，并同步引擎重新收集卡片
+- **overscan 边界**：视口外的卡片不存在，交错链在渲染范围边缘断开——
+  那些位置本来就不可见，视觉上无感
+
+## Props
+
+除下列专有项外，其余全部与 `SpringScroll` 一致
+（物理 / 行为 / 交错 / 媒体缩放配置见 [SpringScroll](/components/spring-scroll/)）。
+注意：`measureItem` 在虚拟模式下由内部接管，不对外暴露。
+
+| Prop                     | 类型                           | 默认     | 说明                                        |
+| ------------------------ | ------------------------------ | -------- | ------------------------------------------- |
+| `count`                  | `number`                       | 必填     | 虚拟列表总条数                              |
+| `estimateSize`           | `(index: number) => number`    | 必填     | 每条估算高度 px；动态测量场景建议给偏大估值 |
+| `overscan`               | `number`                       | `3`      | 视口外额外渲染的条数                        |
+| `gap`                    | `number`                       | `0`      | 相邻行间距 px，替代 margin                  |
+| `getItemKey`             | `(index: number) => Key`       | —        | 列表项稳定 key（默认用 index）              |
+| `children`               | `(index: number) => ReactNode` | 必填     | 渲染第 index 条；卡片用 SpringItem 包裹     |
+| `height`                 | `number \| string`             | `'100%'` | 容器高度，数字按 px                         |
+| `fadeTop` / `fadeBottom` | `number`                       | `0`      | 上下渐隐遮罩高度 px，0 关闭                 |
+
+## Ref
+
+在 [`SpringScrollRef`](/components/spring-scroll/#ref) 基础上新增：
+
+```ts
+interface SpringScrollVirtualRef extends SpringScrollRef {
+  /** 滚动到指定条目（默认走弹簧动画） */
+  scrollToIndex: (index: number, align?: "start" | "center" | "end" | "auto") => void;
+  /** 底层 virtualizer 实例（进阶用法） */
+  getVirtualizer: () => Virtualizer<HTMLDivElement, HTMLElement> | null;
+}
+```

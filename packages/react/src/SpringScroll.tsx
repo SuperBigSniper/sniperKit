@@ -74,6 +74,7 @@ export const SpringScroll = forwardRef<SpringScrollRef, SpringScrollProps>(
       zoomStiffness,
       zoomDamping,
       mediaSelector,
+      measureItem,
       onScroll,
       ...rest
     } = props;
@@ -105,10 +106,14 @@ export const SpringScroll = forwardRef<SpringScrollRef, SpringScrollProps>(
       zoomStiffness,
       zoomDamping,
       mediaSelector,
+      measureItem,
       onScroll,
     };
     const optionsRef = useRef(engineOptions);
     optionsRef.current = engineOptions;
+    // 上一轮渲染的配置，供 update effect 做浅比较
+    //（不能复用 optionsRef：它在本次渲染里已被覆盖成新对象，比较恒等）
+    const prevOptionsRef = useRef<SpringScrollOptions | null>(null);
 
     useEffect(() => {
       const vp = viewportRef.current;
@@ -127,7 +132,9 @@ export const SpringScroll = forwardRef<SpringScrollRef, SpringScrollProps>(
     useEffect(() => {
       const instance = instanceRef.current;
       if (!instance) return;
-      const prev = optionsRef.current;
+      const prev = prevOptionsRef.current;
+      prevOptionsRef.current = engineOptions;
+      if (!prev) return;
       const keys = Object.keys(engineOptions) as (keyof SpringScrollOptions)[];
       const changed = keys.some(
         (k) =>

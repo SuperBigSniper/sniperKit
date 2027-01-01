@@ -54,6 +54,34 @@ describe("SpringScroll", () => {
     unmount();
     // 卸载后 DOM 已移除，无异常即视为清理流程正常
   });
+
+  it("配置变化传播到引擎：zoomAnchor 变化反映到媒体 transformOrigin", () => {
+    // update() 曾因 prev 浅比较恒等而从不触发（bug 修复的回归测试）。
+    // zoomAnchor 变化会让引擎 refreshItems 重写媒体层的 transformOrigin，
+    // 不依赖动画时序与真实布局，是最确定的观测点
+    const { rerender } = render(
+      <SpringScroll height={400} zoomAnchor={0.5}>
+        <SpringItem>
+          <SpringMedia data-testid="vmedia">
+            <div>img</div>
+          </SpringMedia>
+        </SpringItem>
+      </SpringScroll>,
+    );
+    const inner = screen.getByTestId("vmedia").firstElementChild as HTMLElement;
+    expect(inner.style.transformOrigin).toBe("50% 50%");
+
+    rerender(
+      <SpringScroll height={400} zoomAnchor={0.2}>
+        <SpringItem>
+          <SpringMedia data-testid="vmedia">
+            <div>img</div>
+          </SpringMedia>
+        </SpringItem>
+      </SpringScroll>,
+    );
+    expect(inner.style.transformOrigin).toBe("50% 20%");
+  });
 });
 
 describe("SpringItem / SpringMedia", () => {

@@ -146,6 +146,19 @@ export function createSpringScroll(
   };
 
   /**
+   * 卡片测量：优先走外部测量源（虚拟化场景下卡片由 transform 定位，
+   * offsetTop 链测出来的是布局位置而非视觉位置），
+   * 回调缺省或返回非法值时退回内部 offsetTop / offsetHeight 测量
+   */
+  const measureEl = (el: HTMLElement): { top: number; height: number } => {
+    const m = opts.measureItem?.(el);
+    if (m && Number.isFinite(m.top) && Number.isFinite(m.height) && m.height >= 0) {
+      return m;
+    }
+    return { top: layoutTop(el), height: el.offsetHeight };
+  };
+
+  /**
    * 卡片当前有多深入上下边缘的缩放区：0 = 完全在视口内，1 = 越过缩放线满额。
    * 顶部看卡片顶越过 zoomOffset 多少，底部看卡片底进入底部 zoomBottom 区多少。
    */
@@ -253,22 +266,22 @@ export function createSpringScroll(
         }
       }
       // 只保留夹在首尾卡片之间的块，列表外的兄弟节点不参与
-      const tops = new Map<HTMLElement, number>();
-      for (const el of found) tops.set(el, layoutTop(el));
+      const tops = new Map<HTMLElement, { top: number; height: number }>();
+      for (const el of found) tops.set(el, measureEl(el));
       let minTop = Number.POSITIVE_INFINITY;
       let maxBottom = Number.NEGATIVE_INFINITY;
       for (const el of itemNodes) {
-        const t = tops.get(el) ?? layoutTop(el);
-        minTop = Math.min(minTop, t);
-        maxBottom = Math.max(maxBottom, t + el.offsetHeight);
+        const m = tops.get(el) ?? measureEl(el);
+        minTop = Math.min(minTop, m.top);
+        maxBottom = Math.max(maxBottom, m.top + m.height);
       }
       blockEls = Array.from(found)
         .filter((el) => {
           if (itemSet.has(el)) return true;
-          const t = tops.get(el) ?? 0;
+          const t = tops.get(el)?.top ?? 0;
           return t > minTop && t < maxBottom;
         })
-        .sort((a, b) => (tops.get(a) ?? 0) - (tops.get(b) ?? 0));
+        .sort((a, b) => (tops.get(a)?.top ?? 0) - (tops.get(b)?.top ?? 0));
     }
 
     const next: ItemState[] = [];
@@ -280,8 +293,9 @@ export function createSpringScroll(
           )
         : [];
       if (old) {
-        old.baseTop = layoutTop(el);
-        old.height = el.offsetHeight;
+        const m = measureEl(el);
+        old.baseTop = m.top;
+        old.height = m.height;
         // 重新收集媒体层（卡片里可能增删了媒体层），保留已有缩放状态
         const oldMedias = new Map<HTMLElement, MediaState>();
         for (const md of old.medias) oldMedias.set(md.el, md);
@@ -309,10 +323,11 @@ export function createSpringScroll(
           medias.push({ el: mEl, z: 0, v: 0, written: 1 });
           mEl.style.transformOrigin = zoomOrigin();
         }
+        const m = measureEl(el);
         next.push({
           el,
-          baseTop: layoutTop(el),
-          height: el.offsetHeight,
+          baseTop: m.top,
+          height: m.height,
           d: 0,
           v: 0,
           writtenD: 0,
@@ -602,8 +617,15 @@ export function createSpringScroll(
   };
 
   const measure = () => {
+    const vpH = vp.clientHeight;
+    const contentH = content.offsetHeight;
+    // 尺寸都没变就跳过：结构性增删由 MutationObserver 的去抖刷新兜底，
+    // 这里不再无条件做全量卡片重收集 + 强制布局
+    if (vpH === measure.lastVpH && contentH === measure.lastContentH) return;
+    measure.lastVpH = vpH;
+    measure.lastContentH = contentH;
     refreshItems();
-    const nextMax = Math.max(0, content.offsetHeight - vp.clientHeight);
+    const nextMax = Math.max(0, contentH - vpH);
     if (nextMax !== s.max) {
       s.max = nextMax;
       const clamped = clamp(s.raw, -nextMax, 0);
@@ -612,6 +634,8 @@ export function createSpringScroll(
       start();
     }
   };
+  measure.lastVpH = -1;
+  measure.lastContentH = -1;
 
   const handleWheel = (e: WheelEvent) => {
     if (e.ctrlKey) return;
@@ -769,9 +793,20 @@ export function createSpringScroll(
   ro?.observe(vp);
   ro?.observe(content);
 
-  // 卡片增删时刷新引用（只监听节点变化，不监听我们写的 transform 属性）
-  const mo =
-    typeof MutationObserver !== "undefined" ? new MutationObserver(() => refreshItems()) : null;
+  // 卡片增删时刷新引用（只监听节点变化，不监听我们写的 transform 属性）。
+  // React 批量渲染 / 虚拟化滚动会连发多次 mutation，这里先标脏、合并到下一帧，
+  // 避免一次变更触发多轮全量 querySelectorAll + 强制布局
+  let refreshPending = false;
+  const scheduleRefresh = () => {
+    if (refreshPending || destroyed) return;
+    refreshPending = true;
+    requestAnimationFrame(() => {
+      refreshPending = false;
+      if (destroyed) return;
+      refreshItems();
+    });
+  };
+  const mo = typeof MutationObserver !== "undefined" ? new MutationObserver(scheduleRefresh) : null;
   mo?.observe(content, { childList: true, subtree: true });
 
   vp.addEventListener("wheel", handleWheel, { passive: false });

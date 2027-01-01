@@ -75,4 +75,49 @@ describe("createSpringScroll", () => {
     engine.destroy();
     cleanup();
   });
+
+  it("measureItem 外部测量源被采用，返回 null 时退回内部测量", () => {
+    const { viewport, content, cleanup } = setup();
+    const card = document.createElement("div");
+    card.setAttribute("data-spring-item", "");
+    content.appendChild(card);
+    const seen: HTMLElement[] = [];
+    const engine = createSpringScroll(viewport, content, {
+      stagger: true,
+      measureItem: (el) => {
+        seen.push(el);
+        return { top: 500, height: 120 };
+      },
+    });
+    // 初始 refreshItems 就会走外部测量源
+    expect(seen).toContain(card);
+    // 回调返回 null 时安全退回 offsetTop 测量，引擎照常工作
+    engine.update({ measureItem: () => null });
+    engine.scrollTo(-100, true);
+    expect(engine.getOffset()).toBe(-100);
+    engine.destroy();
+    cleanup();
+  });
+
+  it("MutationObserver 触发的刷新合并到下一帧，新增卡片参与交错", async () => {
+    const { viewport, content, cleanup } = setup();
+    const engine = createSpringScroll(viewport, content, { stagger: true });
+    const card = document.createElement("div");
+    card.setAttribute("data-spring-item", "");
+    // jsdom 没有布局，给卡片一个视口中下部的位置和真实高度，
+    // 保证交错权重 w > 0（贴着视口顶部的卡片本来就不滞后）
+    Object.defineProperty(card, "offsetTop", { value: 500 });
+    Object.defineProperty(card, "offsetHeight", { value: 300 });
+    content.appendChild(card);
+    // 去抖后的刷新在下一帧执行
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    // 非 immediate 滚动让弹簧动起来，参与交错的卡片会被写入 transform
+    engine.scrollTo(-600);
+    for (let i = 0; i < 4; i++) {
+      await new Promise((r) => requestAnimationFrame(() => r(null)));
+    }
+    expect(card.style.transform).toContain("translate3d");
+    engine.destroy();
+    cleanup();
+  });
 });

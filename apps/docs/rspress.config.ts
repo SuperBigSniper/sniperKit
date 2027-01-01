@@ -38,6 +38,7 @@ export default defineConfig({
           text: "组件",
           items: [
             { text: "SpringScroll", link: "/components/spring-scroll/" },
+            { text: "SpringScrollVirtual", link: "/components/spring-virtual/" },
             { text: "SpringItem", link: "/components/spring-item" },
             { text: "SpringMedia", link: "/components/spring-media" },
           ],
