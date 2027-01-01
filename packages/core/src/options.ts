@@ -120,14 +120,22 @@ export function resolveOptions(options: SpringScrollOptions): ResolvedOptions {
   const stiffness = options.stiffness ?? defaultSpringScrollOptions.stiffness;
   const mass = options.mass ?? defaultSpringScrollOptions.mass;
   const zoomStiffness = options.zoomStiffness ?? defaultSpringScrollOptions.zoomStiffness;
+  // 显式传入 undefined 的字段不能覆盖默认值：
+  // React 绑定层会把用户未传的 props 以 undefined 带进来（键存在、值为 undefined），
+  // 朴素 spread 会用 undefined 盖掉默认值，导致 NaN 参与运算（例如 minGap 缺失
+  // 会让防重叠钳制的 cap 变成 NaN 而永久失效）。
+  const user: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(options)) {
+    if (value !== undefined) user[key] = value;
+  }
   return {
     ...defaultSpringScrollOptions,
-    ...options,
+    ...user,
     stiffness,
     mass,
     zoomStiffness,
     // 默认临界阻尼（略微偏过阻尼），保证任何刚度/质量组合下都不会过冲回弹
     damping: options.damping ?? 2 * Math.sqrt(Math.max(1, stiffness) * Math.max(0.05, mass)) * 1.05,
     zoomDamping: options.zoomDamping ?? 2 * Math.sqrt(Math.max(1, zoomStiffness)) * 1.02,
-  };
+  } as ResolvedOptions;
 }

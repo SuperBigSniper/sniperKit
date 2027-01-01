@@ -818,7 +818,12 @@ export function createSpringScroll(
     start,
     update(partial) {
       if (destroyed) return;
-      opts = resolveOptions({ ...opts, ...partial });
+      // 跳过显式 undefined，避免未传字段把当前生效配置清掉（理由同 resolveOptions）
+      const merged = { ...opts } as Record<string, unknown>;
+      for (const [key, value] of Object.entries(partial)) {
+        if (value !== undefined) merged[key] = value;
+      }
+      opts = resolveOptions(merged as SpringScrollOptions);
       refreshItems();
       start();
     },
