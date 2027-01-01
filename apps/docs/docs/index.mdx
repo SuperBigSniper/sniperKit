@@ -1,0 +1,24 @@
+---
+pageType: home
+hero:
+  name: SniperKit
+  text: 弹簧滚动交互套件
+  tagline: 弹簧物理驱动的滚动容器 · 卡片交错滞后 · 边缘媒体缩放 —— 框架无关核心 + React 绑定
+  actions:
+    - theme: brand
+      text: 快速上手
+      link: /guide/getting-started
+    - theme: alt
+      text: 组件文档
+      link: /components/spring-scroll/
+  image:
+    src: /sniperkit-logo.svg
+    alt: SniperKit
+features:
+  - title: 框架无关
+    details: 弹簧物理、滚动调度、交错滞后算法全部在 sniperkit-core（纯 TypeScript），React 只是薄薄一层绑定，未来可加 Vue / Solid 绑定。
+  - title: 性能优先
+    details: 所有动画直接写 DOM transform，不触发 React 重渲染；半隐式欧拉 + 固定子步长积分，高刚度下依然数值稳定。
+  - title: 可主题化
+    details: 样式经 CSS Modules 哈希隔离，设计 token 走 CSS Variables，覆盖变量即可换肤、适配暗色模式。
+---

@@ -1,0 +1,57 @@
+/*
+ * SniperKit 设计 token —— 主题化的唯一入口。
+ *
+ * 组件样式全部引用这些变量（带兜底默认值），想换肤只需要在
+ * :root 或任意容器上覆盖变量；暗色模式同理（@media (prefers-color-scheme: dark)）。
+ * 类名经 CSS Modules 哈希隔离，token 变量名保持原样输出。
+ */
+:root {
+  /* 滚动视口背景（默认透明，跟页面背景走） */
+  --snk-viewport-bg: transparent;
+
+  /* 视口获得键盘焦点时的描边颜色（tabindex=0 可聚焦） */
+  --snk-focus-ring-color: rgba(59, 130, 246, 0.55);
+
+  /* 媒体裁切框默认圆角（0 = 不裁圆角，跟随卡片自身样式） */
+  --snk-media-radius: 0px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --snk-focus-ring-color: rgba(96, 165, 250, 0.7);
+  }
+}
+
+.viewport {
+  position: relative;
+  overflow: hidden;
+  outline: none;
+  background: var(--snk-viewport-bg, transparent);
+}
+
+.viewport:focus-visible {
+  outline: 2px solid var(--snk-focus-ring-color, rgba(59, 130, 246, 0.55));
+  outline-offset: -2px;
+}
+
+/* 内容层：整体位移由引擎直接写 transform，这里不设过渡 */
+.content {
+  position: relative;
+  display: flow-root;
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+}
+
+/* 媒体裁切框：尺寸和圆角不动，只负责裁切 */
+.media {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--snk-media-radius, 0px);
+}
+
+/* 真正被缩放的内容层，transform 由引擎写入 */
+.mediaInner {
+  width: 100%;
+  height: 100%;
+  will-change: transform;
+}
