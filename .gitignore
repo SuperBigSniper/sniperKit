@@ -6,3 +6,4 @@ dist
 coverage
 apps/docs/.rspress
 apps/docs/build
+apps/docs/doc_build
