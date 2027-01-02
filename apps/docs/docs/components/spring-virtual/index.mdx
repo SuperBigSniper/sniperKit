@@ -9,62 +9,138 @@ sniperkit 引擎负责弹簧手感、卡片交错滞后与媒体缩放。
 
 ## 基础示例
 
-60 条虚拟卡片：滚轮 / 拖拽滚动，卡片交错滞后，上下渐隐遮罩。
-打开控制台可以看到视口外没有多余的 DOM 节点。
+一个暗色花卉商店信息流：商品卡（图片高度交替，展示动态测量）与文章卡穿插，
+滚轮 / 拖拽滚动，卡片交错滞后，上下渐隐遮罩。打开控制台可以看到
+视口外没有多余的 DOM 节点。
 
 ```tsx preview
 import { SpringScrollVirtual, SpringItem, SpringMedia } from "sniperkit-react";
 import "sniperkit-react/styles.css";
 
-const COUNT = 60;
+// 花卉图片来自 Unsplash CDN
+const IMG = (id: string, w = 800, h = 600) =>
+  `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${w}&h=${h}&q=70`;
+
+const PRODUCTS = [
+  { name: "Pink tulip CL-102", price: "$28.54", img: IMG("photo-1520763185298-1b434c919102") },
+  { name: "Crimson rose RD-447", price: "$44.54", img: IMG("photo-1496062031456-07b8f162a322") },
+  { name: "Sakura branch SK-219", price: "$36.20", img: IMG("photo-1462275646964-a0e3386b89fa") },
+  { name: "Calla pink CL-813", price: "$31.90", img: IMG("photo-1469259943454-aa100abba749") },
+  { name: "Tulip meadow TL-330", price: "$24.75", img: IMG("photo-1468327768560-75b778cbb551") },
+  { name: "Sunflower SF-560", price: "$19.99", img: IMG("photo-1455659817273-f96807779a8a") },
+];
+
+const COUNT = 40;
+const ink = "rgba(255, 255, 255, 0.92)";
+const muted = "rgba(255, 255, 255, 0.55)";
 
 export default function Demo() {
   return (
-    <SpringScrollVirtual
-      height={420}
-      count={COUNT}
-      estimateSize={() => 118}
-      gap={16}
-      overscan={4}
-      fadeTop={84}
-      fadeBottom={84}
-    >
-      {(index) => {
-        const hue = (index * 23) % 360;
-        return (
-          <SpringItem
-            as="article"
-            style={{
-              height: 118,
-              display: "flex",
-              gap: 16,
-              alignItems: "center",
-              padding: 16,
-              borderRadius: 16,
-              background: "rgba(120, 120, 128, 0.12)",
-            }}
-          >
-            <SpringMedia style={{ width: 96, height: 84, borderRadius: 12, flexShrink: 0 }}>
-              <div
-                style={{
-                  width: "100%",
-                  height: "100%",
-                  background: `linear-gradient(135deg, hsl(${hue} 70% 62%), hsl(${(hue + 60) % 360} 70% 45%))`,
-                }}
-              />
-            </SpringMedia>
-            <div>
-              <h3 style={{ margin: 0 }}>
-                卡片 {index + 1} / {COUNT}
-              </h3>
-              <p style={{ margin: "4px 0 0", opacity: 0.6, fontSize: 13 }}>
-                虚拟化 + 交错滞后 + 边缘媒体缩放同时工作
-              </p>
-            </div>
-          </SpringItem>
-        );
-      }}
-    </SpringScrollVirtual>
+    <div style={{ background: "#3a423b", borderRadius: 24, padding: 20, color: ink }}>
+      {/* 顶栏：图标 + 标题 + 配送预估 + 头像 */}
+      <div style={{ display: "flex", alignItems: "center", gap: 14, padding: "2px 4px 16px" }}>
+        <div
+          style={{
+            width: 42,
+            height: 42,
+            borderRadius: 14,
+            background: "#ece5d8",
+            display: "grid",
+            gridTemplateColumns: "1fr 1fr",
+            gap: 4,
+            padding: 11,
+          }}
+        >
+          {[0, 1, 2, 3].map((k) => (
+            <div key={k} style={{ borderRadius: 2, background: "#3a423b" }} />
+          ))}
+        </div>
+        <div style={{ flex: 1 }}>
+          <div style={{ fontSize: 22, fontWeight: 700, lineHeight: 1.15 }}>Home</div>
+          <div style={{ fontSize: 13, color: muted, marginTop: 2 }}>
+            Estimated delivery time 20 min
+          </div>
+        </div>
+        <div
+          style={{
+            width: 36,
+            height: 36,
+            borderRadius: "50%",
+            background: "radial-gradient(circle at 35% 30%, #e8c9a8, #8a5a3c)",
+          }}
+        />
+      </div>
+
+      <SpringScrollVirtual
+        height={480}
+        count={COUNT}
+        estimateSize={(i) => (i % 7 === 3 ? 220 : i % 2 ? 280 : 240)}
+        gap={18}
+        overscan={4}
+        fadeTop={90}
+        fadeBottom={70}
+      >
+        {(index) => {
+          // 每 7 条插一张文章卡（阅读卡片，无媒体缩放）
+          if (index % 7 === 3) {
+            return (
+              <SpringItem as="article" style={{ padding: "14px 2px 4px" }}>
+                <h3
+                  style={{
+                    margin: 0,
+                    fontSize: 23,
+                    fontWeight: 600,
+                    lineHeight: 1.35,
+                    color: ink,
+                  }}
+                >
+                  Making flowers last longer: 9 tricks from professional florists
+                </h3>
+                <div
+                  style={{
+                    height: 1,
+                    background: "rgba(255,255,255,0.14)",
+                    margin: "16px 0 14px",
+                  }}
+                />
+                <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
+                  <span style={{ fontSize: 15, flex: 1 }}>
+                    Read more <span style={{ letterSpacing: 4 }}>⟶</span>
+                  </span>
+                  <SpringMedia style={{ width: 104, height: 72, borderRadius: 14, flexShrink: 0 }}>
+                    <img
+                      src={IMG("photo-1487070183336-b863922373d4", 300, 200)}
+                      alt=""
+                      style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                    />
+                  </SpringMedia>
+                </div>
+              </SpringItem>
+            );
+          }
+          // 商品卡：图片高度交替，行高不均匀，measureElement 逐行动态测量
+          const p = PRODUCTS[index % PRODUCTS.length];
+          const imgH = index % 2 ? 230 : 190;
+          return (
+            <SpringItem as="article">
+              <SpringMedia style={{ height: imgH, borderRadius: 18 }}>
+                <img
+                  src={p.img}
+                  alt={p.name}
+                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                />
+              </SpringMedia>
+              <div style={{ padding: "12px 4px 0" }}>
+                <div style={{ fontSize: 16, fontWeight: 600 }}>{p.name}</div>
+                <div style={{ fontSize: 14, color: muted, marginTop: 3 }}>
+                  {p.price} <span style={{ margin: "0 3px" }}>/</span> a piece
+                </div>
+              </div>
+            </SpringItem>
+          );
+        }}
+      </SpringScrollVirtual>
+    </div>
   );
 }
 ```
