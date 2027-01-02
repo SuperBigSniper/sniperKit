@@ -75,3 +75,12 @@
   position: relative;
   width: 100%;
 }
+/* 虚拟行在引擎看来随内容层整体滚动，把行与卡片提到合成层并隔离布局，
+   避免每帧交错位移触发整棵子树重排；只作用于虚拟列表（可见行数量恒定） */
+.sizer > [data-index] {
+  will-change: transform;
+  contain: layout style;
+}
+.sizer [data-spring-item] {
+  will-change: transform;
+}

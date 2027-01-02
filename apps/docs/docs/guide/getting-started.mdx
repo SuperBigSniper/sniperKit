@@ -44,7 +44,14 @@ const cardStyle: React.CSSProperties = {
 
 export default function Demo() {
   return (
-    <SpringScroll height={420} fadeTop={110} fadeBottom={84} zoomScale={1.4} zoomBottom={130}>
+    <SpringScroll
+      height={420}
+      fadeTop={110}
+      fadeBottom={84}
+      zoomScale={1.4}
+      zoomBottom={130}
+      style={{ maxWidth: 400, margin: "0 auto" }}
+    >
       <div style={{ padding: "0 20px 8px" }}>
         {ITEMS.map((it) => (
           <SpringItem key={it.id} as="article" style={cardStyle}>
@@ -87,7 +94,15 @@ import "sniperkit-react/styles.css";
 
 export default function Demo() {
   return (
-    <SpringScroll height={320} stiffness={120} mass={1.6} damping={9} bounce edgeResistance={0.4}>
+    <SpringScroll
+      height={320}
+      stiffness={120}
+      mass={1.6}
+      damping={9}
+      bounce
+      edgeResistance={0.4}
+      style={{ maxWidth: 400, margin: "0 auto" }}
+    >
       <div style={{ padding: "0 20px 8px" }}>
         {Array.from({ length: 4 }, (_, i) => (
           <SpringItem

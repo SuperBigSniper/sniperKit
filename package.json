@@ -6,9 +6,9 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "dev": "vp run dev",
+    "dev": "pnpm build && pnpm --filter @sniperkit/docs dev",
     "build": "vp pack",
-    "docs:dev": "pnpm --filter @sniperkit/docs dev",
+    "docs:dev": "pnpm build && pnpm --filter @sniperkit/docs dev",
     "docs:build": "pnpm --filter @sniperkit/docs build",
     "docs:preview": "pnpm --filter @sniperkit/docs preview",
     "test": "vp test --run",

@@ -1,4 +1,4 @@
-import { ComponentPropsWithoutRef, ElementType, ReactNode } from "react";
+import type { ComponentPropsWithoutRef, ElementType, ReactNode } from "react";
 
 export type SpringItemProps<T extends ElementType = "div"> = {
   /** 渲染成任意元素/组件，默认 div；例如 as="button"、as="li"、as="article" */

@@ -4,7 +4,8 @@
 
 - **外层**：保持尺寸和圆角不动，负责裁切（`overflow: hidden`，圆角走 `--snk-media-radius` token，
   加载占位底色走 `--snk-media-bg` token）
-- **内层**：真正被缩放的内容层，由 SpringScroll 在卡片滑向顶部 / 底部边缘时随滚动速度放大、停手回落
+- **内层**：真正被缩放的内容层，由 SpringScroll 在卡片滑向顶部 / 底部边缘时随滚动速度放大、停手回落；
+  配合 `zoomMotion` 还能让视口中部的卡片也在滚动时一起放大
 - **默认铺满**：直接子级的 `img` / `video` 自动 `100% + object-fit: cover`，不用手写三件套；
   非直接子级或想用 `contain` 模式时自行覆盖样式即可
 
@@ -13,7 +14,8 @@
 ## 示例
 
 媒体层默认居中锚定（`zoomAnchor={0.5}`），放大时内容从中心向四周扩、被卡片四边裁掉。
-下面每张卡片放两个 `SpringMedia`，滚动到边缘时一起缩放，文字层保持不动：
+下面每张卡片放两个 `SpringMedia`，滚动时一起缩放，文字层保持不动；
+`zoomMotion={0.05}` 让中部卡片在滚动时也有 5% 的整体放大，边缘卡片仍按 `zoomScale` 额外放大：
 
 ```tsx preview
 import { SpringScroll, SpringItem, SpringMedia } from "sniperkit-react";
@@ -36,7 +38,16 @@ const muted = "rgba(255, 255, 255, 0.55)";
 
 export default function Demo() {
   return (
-    <div style={{ background: "#3a423b", borderRadius: 24, padding: 16, color: ink }}>
+    <div
+      style={{
+        background: "#3a423b",
+        borderRadius: 24,
+        padding: 16,
+        maxWidth: 400,
+        margin: "0 auto",
+        color: ink,
+      }}
+    >
       <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "2px 2px 12px" }}>
         <div
           style={{
@@ -77,6 +88,7 @@ export default function Demo() {
         zoomScale={1.6}
         zoomBottom={110}
         zoomRange={140}
+        zoomMotion={0.05}
       >
         <div style={{ padding: "0 2px 8px" }}>
           {Array.from({ length: 14 }, (_, i) => {

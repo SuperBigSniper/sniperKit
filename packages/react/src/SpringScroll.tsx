@@ -1,4 +1,5 @@
-import { forwardRef, HTMLAttributes, useEffect, useImperativeHandle, useRef } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import type { HTMLAttributes } from "react";
 import {
   createSpringScroll,
   type SpringScrollInstance,
@@ -6,7 +7,11 @@ import {
 } from "sniperkit-core";
 import styles from "./SpringScroll.module.css";
 
-export interface SpringScrollProps extends SpringScrollOptions, HTMLAttributes<HTMLDivElement> {
+export interface SpringScrollProps
+  extends
+    SpringScrollOptions,
+    // 引擎的 onScroll(offset, maxOffset) 与 DOM 的 onScroll(event) 签名冲突，这里只保留引擎回调
+    Omit<HTMLAttributes<HTMLDivElement>, "onScroll"> {
   /** 容器高度，默认 100%；数字按 px 处理 */
   height?: number | string;
   /** 顶部渐隐遮罩高度 px，内容滑到该区域会柔和淡出；0 关闭，默认 0 */

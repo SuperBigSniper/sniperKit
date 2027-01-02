@@ -11,6 +11,10 @@ export default defineConfig({
   },
   lint: {
     ignorePatterns: ["**/doc_build/**", "**/.rspress/**"],
+    options: {
+      typeAware: true,
+      typeCheck: true,
+    },
   },
   test: {
     environment: "jsdom",

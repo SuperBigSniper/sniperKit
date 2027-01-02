@@ -29,7 +29,16 @@ const muted = "rgba(255, 255, 255, 0.55)";
 
 export default function Demo() {
   return (
-    <div style={{ background: "#3a423b", borderRadius: 24, padding: 16, color: ink }}>
+    <div
+      style={{
+        background: "#3a423b",
+        borderRadius: 24,
+        padding: 16,
+        maxWidth: 400,
+        margin: "0 auto",
+        color: ink,
+      }}
+    >
       <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "2px 2px 12px" }}>
         <div
           style={{
@@ -147,6 +156,8 @@ export default function Demo() {
       style={{
         position: "relative",
         height: 640,
+        maxWidth: 400,
+        margin: "0 auto",
         background: "#3a423b",
         borderRadius: 24,
         overflow: "hidden",
@@ -203,16 +214,16 @@ export default function Demo() {
 
 ### 物理 / 行为
 
-| Prop             | 默认           | 说明                               |
-| ---------------- | -------------- | ---------------------------------- |
-| `stiffness`      | `260`          | 弹簧刚度，越大越跟手               |
-| `damping`        | 临界阻尼 ×1.05 | 阻尼；显式传小于临界值才会过冲回弹 |
-| `mass`           | `1`            | 质量，越大越沉                     |
-| `wheelSpeed`     | `1`            | 滚轮速度倍率                       |
-| `inertia`        | `0.16`         | 松手后惯性滑行时长（秒）           |
-| `drag`           | `true`         | 允许触摸 / 鼠标拖拽                |
-| `bounce`         | `false`        | 边界越界回弹；关闭时到边缘直接停住 |
-| `edgeResistance` | `0.35`         | 越界阻力 0~1，仅 bounce 开启时生效 |
+| Prop             | 默认           | 说明                                                   |
+| ---------------- | -------------- | ------------------------------------------------------ |
+| `stiffness`      | `260`          | 弹簧刚度，越大越跟手                                   |
+| `damping`        | 临界阻尼 ×1.05 | 阻尼；显式传小于临界值才会过冲回弹，调大更稳但响应更慢 |
+| `mass`           | `1`            | 质量，越大越沉                                         |
+| `wheelSpeed`     | `1`            | 滚轮速度倍率                                           |
+| `inertia`        | `0.16`         | 松手后惯性滑行时长（秒）                               |
+| `drag`           | `true`         | 允许触摸 / 鼠标拖拽                                    |
+| `bounce`         | `false`        | 边界越界回弹；关闭时到边缘直接停住                     |
+| `edgeResistance` | `0.35`         | 越界阻力 0~1，仅 bounce 开启时生效                     |
 
 ### 交错滞后
 
@@ -234,7 +245,7 @@ export default function Demo() {
 | `zoomMotion`    | `0`                           | 整体滚动缩放强度，0 关闭                                 |
 | `zoomAnchor`    | `0.5`                         | 缩放锚点（0~1，按媒体高度）                              |
 | `zoomStiffness` | `170`                         | 缩放弹簧刚度                                             |
-| `zoomDamping`   | 临界阻尼 ×1.02                | 缩放弹簧阻尼                                             |
+| `zoomDamping`   | 临界阻尼 ×1.02                | 缩放弹簧阻尼，调大更稳但响应更慢                         |
 | `mediaSelector` | `'[data-spring-media-inner]'` | 媒体层匹配选择器                                         |
 
 ### 回调
@@ -242,6 +253,14 @@ export default function Demo() {
 | Prop                          | 说明                                    |
 | ----------------------------- | --------------------------------------- |
 | `onScroll(offset, maxOffset)` | 位移变化回调，offset 为负数，0 表示顶部 |
+
+## 注意事项
+
+- **不要让 CSS 再动画 transform**：内容层与卡片的 `transform` 由引擎每帧直接写入，
+  不要再给它们加改变 `transform` 的 `transition` / `animation`，否则会互相覆盖
+- **`position: fixed` 弹层用 portal**：滚动容器和卡片都带 `transform` / `will-change`，
+  会改变 fixed 后代的定位基准，下拉、气泡等请挂到 `body`
+- **卡片不要嵌套**：引擎不区分嵌套层级，`data-spring-item` 套 `data-spring-item` 会让交错位移叠加
 
 ## Ref
 

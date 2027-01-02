@@ -11,8 +11,8 @@ const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(mi
 const WHEEL_IDLE = 140;
 /** 指针移动超过多少像素才算拖拽 */
 const DRAG_THRESHOLD = 6;
-/** 积分子步长，保证高刚度下依然稳定 */
-const MAX_STEP = 1 / 240;
+/** 积分子步长上限，保证高刚度下依然稳定（自适应步长按弹簧自然频率取更小值，见 tick） */
+const MAX_STEP = 1 / 120;
 /** 判定静止的阈值：位移 px / 速度 px/s（肉眼不可见的亚像素级残差直接吸附） */
 const REST_POS = 0.2;
 const REST_VEL = 0.8;
@@ -112,6 +112,9 @@ export function createSpringScroll(
   const vp = viewport;
   // 运行时读取的配置对象；update() 原地合并，所有事件回调都从这里读最新值
   let opts: ResolvedOptions = resolveOptions(options);
+  // damping / zoomDamping 是否由用户显式指定：未指定时随刚度变化按临界阻尼重新推导
+  let dampingExplicit = options.damping !== undefined;
+  let zoomDampingExplicit = options.zoomDamping !== undefined;
 
   const s: Physics = {
     pos: 0,
@@ -132,6 +135,19 @@ export function createSpringScroll(
   const history: { t: number; pos: number }[] = [];
   let dragSession: DragSession | null = null;
   let destroyed = false;
+
+  /** DOM 节点稳定编号：给 refreshItems 做签名去重，避免同帧重复全量收集 */
+  const elIds = new WeakMap<HTMLElement, number>();
+  let nextElId = 1;
+  const elId = (el: HTMLElement) => {
+    let id = elIds.get(el);
+    if (id === undefined) {
+      id = nextElId++;
+      elIds.set(el, id);
+    }
+    return id;
+  };
+  let lastItemsSig = "";
 
   // 卡片相对内容顶部的布局位置（不含任何 transform，位移/缩放都不影响测量）。
   // 依赖 content 是 position: relative，offsetTop 链才能一路加回 content。
@@ -162,14 +178,12 @@ export function createSpringScroll(
    * 卡片当前有多深入上下边缘的缩放区：0 = 完全在视口内，1 = 越过缩放线满额。
    * 顶部看卡片顶越过 zoomOffset 多少，底部看卡片底进入底部 zoomBottom 区多少。
    */
-  const zoomEdge = (baseTop: number, height: number, d: number, pos: number) => {
+  const zoomEdge = (baseTop: number, height: number, d: number, pos: number, viewportH: number) => {
     const range = Math.max(1, opts.zoomRange);
     const top = baseTop + pos + d;
     const topProg = clamp((opts.zoomOffset - top) / range, 0, 1);
     const bottomProg =
-      opts.zoomBottom > 0
-        ? clamp((top + height - (vp.clientHeight - opts.zoomBottom)) / range, 0, 1)
-        : 0;
+      opts.zoomBottom > 0 ? clamp((top + height - (viewportH - opts.zoomBottom)) / range, 0, 1) : 0;
     return Math.max(topProg, bottomProg);
   };
 
@@ -235,65 +249,99 @@ export function createSpringScroll(
 
   const refreshItems = () => {
     const zoomOn = zoomActive();
+    const origin = zoomOn ? zoomOrigin() : "";
     const prev = new Map<HTMLElement, ItemState>();
     for (const it of items) prev.set(it.el, it);
 
     if (!opts.stagger && !zoomOn) {
       for (const it of items) clearItem(it);
       items = [];
+      lastItemsSig = "";
       return;
     }
 
-    const itemNodes = Array.from(
-      content.querySelectorAll<HTMLElement>(opts.itemSelector || "[data-spring-item]"),
-    );
+    const selector = opts.itemSelector || "[data-spring-item]";
+    const mediaSelector = opts.mediaSelector || "[data-spring-media-inner]";
+    // 同一次收集里每个元素只测量一次（虚拟化下 measureItem 还要反查 virtualizer）
+    const measured = new Map<HTMLElement, { top: number; height: number }>();
+    const getMeasured = (el: HTMLElement) => {
+      let m = measured.get(el);
+      if (!m) {
+        m = measureEl(el);
+        measured.set(el, m);
+      }
+      return m;
+    };
+    const mediaElsOf = new Map<HTMLElement, HTMLElement[]>();
+    const getMediaEls = (el: HTMLElement) => {
+      if (!zoomOn) return [];
+      let list = mediaElsOf.get(el);
+      if (!list) {
+        list = Array.from(el.querySelectorAll<HTMLElement>(mediaSelector));
+        mediaElsOf.set(el, list);
+      }
+      return list;
+    };
+
+    const itemNodes = Array.from(content.querySelectorAll<HTMLElement>(selector));
     // 卡片之间夹着的普通内容块（比如文章段落）也一起参与交错：否则上方卡片滞后时
     // 会被这块静止内容挡住，整条交错在中间断掉
     let blockEls = itemNodes;
     if (opts.stagger && itemNodes.length > 1) {
       const itemSet = new Set(itemNodes);
-      const selector = opts.itemSelector || "[data-spring-item]";
       const parents = new Set<HTMLElement>();
       for (const el of itemNodes) {
         const parent = el.parentElement;
         if (parent && parent !== content && content.contains(parent)) parents.add(parent);
       }
       const found = new Set<HTMLElement>();
-      for (const parent of parents) {
+      // 一并检查 content 自身：卡片直接挂在 content 下时（无中间包装层），
+      // 不能因为 parents 为空而把卡片全丢掉
+      const containers = new Set<HTMLElement>([content, ...parents]);
+      for (const parent of containers) {
         for (const child of Array.from(parent.children)) {
           if (!(child instanceof HTMLElement) || found.has(child)) continue;
           if (itemSet.has(child) || !child.querySelector(selector)) found.add(child);
         }
       }
       // 只保留夹在首尾卡片之间的块，列表外的兄弟节点不参与
-      const tops = new Map<HTMLElement, { top: number; height: number }>();
-      for (const el of found) tops.set(el, measureEl(el));
       let minTop = Number.POSITIVE_INFINITY;
       let maxBottom = Number.NEGATIVE_INFINITY;
       for (const el of itemNodes) {
-        const m = tops.get(el) ?? measureEl(el);
+        const m = getMeasured(el);
         minTop = Math.min(minTop, m.top);
         maxBottom = Math.max(maxBottom, m.top + m.height);
       }
       blockEls = Array.from(found)
         .filter((el) => {
           if (itemSet.has(el)) return true;
-          const t = tops.get(el)?.top ?? 0;
+          const t = getMeasured(el).top;
           return t > minTop && t < maxBottom;
         })
-        .sort((a, b) => (tops.get(a)?.top ?? 0) - (tops.get(b)?.top ?? 0));
+        .sort((a, b) => getMeasured(a).top - getMeasured(b).top);
     }
 
+    // MO 与 SpringScrollVirtual 的范围 effect 常在同一帧各触发一次收集；
+    // 元素、位置、媒体层都没变就直接返回，省掉重复的状态重建 / 样式写回。
+    // 媒体层也计入签名：卡片内只增删媒体层时同样能触发重收集
+    let sig = `${opts.stagger ? 1 : 0}:${zoomOn ? 1 : 0}:${origin}:${selector}:${mediaSelector}`;
+    for (const el of blockEls) {
+      const m = getMeasured(el);
+      sig += `|${elId(el)}:${m.top}:${m.height}`;
+      if (zoomOn) {
+        for (const mEl of getMediaEls(el)) sig += `,${elId(mEl)}`;
+      }
+    }
+    if (sig === lastItemsSig) return;
+    lastItemsSig = sig;
+
     const next: ItemState[] = [];
+    const kept = new Set<ItemState>();
     for (const el of blockEls) {
       const old = prev.get(el);
-      const mediaEls = zoomOn
-        ? Array.from(
-            el.querySelectorAll<HTMLElement>(opts.mediaSelector || "[data-spring-media-inner]"),
-          )
-        : [];
+      const mediaEls = getMediaEls(el);
+      const m = getMeasured(el);
       if (old) {
-        const m = measureEl(el);
         old.baseTop = m.top;
         old.height = m.height;
         // 重新收集媒体层（卡片里可能增删了媒体层），保留已有缩放状态
@@ -307,7 +355,6 @@ export function createSpringScroll(
             oldMedias.delete(mEl);
           } else {
             medias.push({ el: mEl, z: 0, v: 0, written: 1 });
-            mEl.style.transformOrigin = zoomOrigin();
           }
         }
         for (const md of oldMedias.values()) {
@@ -316,14 +363,11 @@ export function createSpringScroll(
         }
         old.medias = medias;
         next.push(old);
+        kept.add(old);
         prev.delete(el);
       } else {
         const medias: MediaState[] = [];
-        for (const mEl of mediaEls) {
-          medias.push({ el: mEl, z: 0, v: 0, written: 1 });
-          mEl.style.transformOrigin = zoomOrigin();
-        }
-        const m = measureEl(el);
+        for (const mEl of mediaEls) medias.push({ el: mEl, z: 0, v: 0, written: 1 });
         next.push({
           el,
           baseTop: m.top,
@@ -341,7 +385,6 @@ export function createSpringScroll(
     for (const it of prev.values()) clearItem(it);
     // 锚点可能随配置变化，统一刷一遍
     if (zoomOn) {
-      const origin = zoomOrigin();
       for (const it of next) {
         for (const md of it.medias) md.el.style.transformOrigin = origin;
       }
@@ -357,6 +400,44 @@ export function createSpringScroll(
       } else {
         it.gapBelow = Number.POSITIVE_INFINITY;
         it.belowIsItem = false;
+      }
+    }
+
+    // 虚拟化边界：新挂入的卡片若以 d=0 起步，会成为静止的"钉子"——
+    // 下滚时链尾卡片正带着几十 px 的滞后位移，新行加入后防重叠约束会在同一帧
+    // 把它们全部压到 cap 上，表现为底部卡片集体往上跳一下。
+    // 让新卡片继承最近相邻卡片的当前位移与速度，接缝连续后再由各自弹簧平滑收敛；
+    // 上滚时同样受益（新卡片不必从 0 被猛地拉向负值）。
+    // 只做正反两趟线性扫描：正向继承前驱，链头（首趟无前驱）由反向趟继承后继；
+    // 没有任何保留卡片（首次收集 / 整段替换）时无需继承，直接跳过
+    if (kept.size > 0) {
+      const seeded = new Set<ItemState>();
+      let ref: ItemState | null = null;
+      for (let i = 0; i < next.length; i++) {
+        const it = next[i];
+        if (kept.has(it)) {
+          ref = it;
+          continue;
+        }
+        if (ref) {
+          it.d = ref.d;
+          it.v = ref.v;
+          seeded.add(it);
+          ref = it;
+        }
+      }
+      ref = null;
+      for (let i = next.length - 1; i >= 0; i--) {
+        const it = next[i];
+        if (kept.has(it) || seeded.has(it)) {
+          ref = it;
+          continue;
+        }
+        if (ref) {
+          it.d = ref.d;
+          it.v = ref.v;
+          ref = it;
+        }
       }
     }
 
@@ -380,8 +461,13 @@ export function createSpringScroll(
     writeItems();
   };
 
+  /** 最近一次写入内容层的 transform：位移未变的帧（仅交错 / 缩放收尾）跳过重复写入 */
+  let lastTransform = "";
   const apply = () => {
-    content.style.transform = `translate3d(0, ${Math.round(s.pos * 100) / 100}px, 0)`;
+    const next = `translate3d(0, ${Math.round(s.pos * 100) / 100}px, 0)`;
+    if (next === lastTransform) return;
+    lastTransform = next;
+    content.style.transform = next;
   };
 
   const report = (force = false) => {
@@ -400,15 +486,18 @@ export function createSpringScroll(
     if (len === 0) return s.pos;
     if (t >= history[len - 1].t) return history[len - 1].pos;
     if (t <= history[0].t) return history[0].pos;
-    for (let i = len - 1; i > 0; i--) {
-      const b = history[i];
-      const a = history[i - 1];
-      if (t >= a.t) {
-        const span = b.t - a.t;
-        return span > 0 ? a.pos + ((b.pos - a.pos) * (t - a.t)) / span : b.pos;
-      }
+    // 历史按时间升序，二分定位相邻两帧再线性插值
+    let lo = 0;
+    let hi = len - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (history[mid].t <= t) lo = mid;
+      else hi = mid;
     }
-    return history[0].pos;
+    const a = history[lo];
+    const b = history[hi];
+    const span = b.t - a.t;
+    return span > 0 ? a.pos + ((b.pos - a.pos) * (t - a.t)) / span : b.pos;
   };
 
   // 弹簧积分：半隐式欧拉 + 固定子步长，避免大刚度或掉帧时数值发散
@@ -421,6 +510,13 @@ export function createSpringScroll(
     let dt = (now - last) / 1000;
     if (dt > 0.064) dt = 0.064;
     if (dt < 0) dt = 0;
+
+    // 无回弹模式：任何路径（例如运行时把 bounce 从 true 改成 false）留下的越界目标都先收回边界，
+    // 否则 raw 永远越界会让 settled 无法成立、rAF 空转不停
+    if (!opts.bounce) {
+      const clampedRaw = clamp(s.raw, -s.max, 0);
+      if (clampedRaw !== s.raw) s.raw = clampedRaw;
+    }
 
     // 滚轮停下后，把越界的目标收回边界，弹簧再把内容拉回来
     if (!s.dragging && opts.bounce && now - s.lastWheelAt > WHEEL_IDLE) {
@@ -448,12 +544,17 @@ export function createSpringScroll(
     const m = Math.max(0.05, opts.mass);
     // 阻尼比：≥1 时（默认）不会过冲回弹
     const zeta = c / (2 * Math.sqrt(k * m));
+    // 高刚度下按自然频率自动缩小子步长保证稳定，常规配置用 MAX_STEP 即可（默认 60fps 每帧 2 次积分）
+    const step = Math.min(MAX_STEP, 0.16 / Math.sqrt(k / m));
 
     let remain = dt;
     while (remain > 1e-6) {
-      const h = Math.min(MAX_STEP, remain);
-      const accel = (-k * (pos - target) - c * vel) / m;
-      vel += accel * h;
+      const h = Math.min(step, remain);
+      // 阻尼用精确指数衰减而不是显式项 -c·v·h/m：显式格式要求 h·c/m < 2，
+      // 高阻尼配置（如 damping=1000）会越过稳定边界按帧放大直至发散；
+      // 指数衰减对任意阻尼无条件稳定，且不必为阻尼额外缩步长
+      vel *= Math.exp((-c * h) / m);
+      vel += ((-k * (pos - target)) / m) * h;
       pos += vel * h;
       remain -= h;
     }
@@ -499,9 +600,10 @@ export function createSpringScroll(
         let v = it.v;
         let rem = dt;
         while (rem > 1e-6) {
-          const h = Math.min(MAX_STEP, rem);
-          const accel = (-kk * (d - targetD) - cc * v) / m;
-          v += accel * h;
+          const h = Math.min(step, rem);
+          // 与主弹簧一致：阻尼走指数衰减，避免高阻尼时显式欧拉发散
+          v *= Math.exp((-cc * h) / m);
+          v += ((-kk * (d - targetD)) / m) * h;
           d += v * h;
           rem -= h;
         }
@@ -520,13 +622,15 @@ export function createSpringScroll(
       }
 
       // 靠拢但不重叠：每张卡片能向下滞后多少，受下方紧挨着的内容块与空隙限制；
-      // 从下往上逐张收紧，最多让相邻卡片帖到只剩 minGap
+      // 从下往上逐张收紧，最多让相邻卡片帖到只剩 minGap。
+      // 布局本身间隙就不足 minGap（含紧贴的 gap=0）时，允许的富余是 0 而不是负数：
+      // 负上限会把卡片钳到反向位移，弹簧目标却是 0，形成永远无法静止的帧循环
       const gapLimit = Math.max(0, opts.minGap);
       for (let i = items.length - 1; i >= 0; i--) {
         const it = items[i];
         if (i >= items.length - 1) continue;
         const belowD = it.belowIsItem ? items[i + 1].d : 0;
-        const cap = belowD + it.gapBelow - gapLimit;
+        const cap = belowD + Math.max(0, it.gapBelow - gapLimit);
         if (Number.isFinite(cap) && it.d > cap) {
           it.d = cap;
           if (it.v > 0) it.v = 0;
@@ -539,6 +643,8 @@ export function createSpringScroll(
     if (zoomOn && items.length > 0) {
       const kz = Math.max(1, opts.zoomStiffness);
       const cz = Math.max(0, opts.zoomDamping);
+      // 缩放弹簧刚度与主弹簧独立，按自己的自然频率取步长，避免软主弹簧 + 硬缩放弹簧时步长过大
+      const zStep = Math.min(MAX_STEP, 0.16 / Math.sqrt(kz));
       // 速度系数：静止为 0（边缘卡片也回到 1 倍），滚快时趋近 1
       const speedGate = clamp(Math.abs(vel) / MOTION_REF, 0, 1);
       // 边缘缩放满额时的额外比例
@@ -550,7 +656,7 @@ export function createSpringScroll(
         if (it.medias.length === 0) continue;
         const cardTop = it.baseTop + pos + it.d;
         const visible = cardTop < viewportH + 80 && cardTop + it.height > -80;
-        const edge = edgeExtra > 0 ? zoomEdge(it.baseTop, it.height, it.d, pos) : 0;
+        const edge = edgeExtra > 0 ? zoomEdge(it.baseTop, it.height, it.d, pos, viewportH) : 0;
         const tz = edge * edgeExtra + (visible ? motionExtra : 0);
         for (let j = 0; j < it.medias.length; j++) {
           const md = it.medias[j];
@@ -558,9 +664,10 @@ export function createSpringScroll(
           let v = md.v;
           let rem = dt;
           while (rem > 1e-6) {
-            const h = Math.min(MAX_STEP, rem);
-            const accel = -kz * (z - tz) - cz * v;
-            v += accel * h;
+            const h = Math.min(zStep, rem);
+            // 同上：缩放弹簧阻尼同样走指数衰减（质量按 1 计）
+            v *= Math.exp(-cz * h);
+            v += -kz * (z - tz) * h;
             z += v * h;
             rem -= h;
           }
@@ -605,14 +712,17 @@ export function createSpringScroll(
       s.lastTime = 0;
       report(true);
     } else {
-      report();
+      // 必须先占住 s.raf 再回调：用户 onScroll 里可能调用 scrollBy / scrollTo / update，
+      // 它们会调用 start()；若此时 s.raf 还是 0，会再排一帧，与这里的下一帧形成双 rAF 循环
       s.raf = requestAnimationFrame(tick);
+      report();
     }
   };
 
   const start = () => {
     if (s.raf) return;
-    s.lastTime = 0;
+    // 用当前时间做基准，首帧就能按真实经过时间积分，而不是先空跑一帧 dt=0
+    s.lastTime = performance.now();
     s.raf = requestAnimationFrame(tick);
   };
 
@@ -696,6 +806,8 @@ export function createSpringScroll(
     ev.preventDefault();
     ev.stopPropagation();
   };
+  /** 拖拽结束后短暂拦截 click 的定时器，销毁时需要一并清掉 */
+  let clickSwallowTimer = 0;
 
   const handlePointerDown = (e: PointerEvent) => {
     if (!opts.drag) return;
@@ -784,7 +896,8 @@ export function createSpringScroll(
 
     // 拖拽结束后拦截紧随其后的 click，避免松手时误触卡片
     vp.addEventListener("click", swallowClick, { capture: true, once: true });
-    window.setTimeout(() => {
+    window.clearTimeout(clickSwallowTimer);
+    clickSwallowTimer = window.setTimeout(() => {
       vp.removeEventListener("click", swallowClick, true);
     }, 80);
   };
@@ -803,6 +916,7 @@ export function createSpringScroll(
     requestAnimationFrame(() => {
       refreshPending = false;
       if (destroyed) return;
+      // 签名已包含卡片与媒体层元素，DOM 子树增删会改变签名，无需强制清空
       refreshItems();
     });
   };
@@ -815,7 +929,6 @@ export function createSpringScroll(
 
   measure();
   apply();
-  report(true);
 
   const instance: SpringScrollInstance = {
     scrollTo(offset, immediate = false) {
@@ -842,6 +955,62 @@ export function createSpringScroll(
       s.raw = opts.bounce ? next : clamp(next, -s.max, 0);
       start();
     },
+    shiftOffset(delta, maxOffset) {
+      if (destroyed) return;
+      const beforeRaw = s.raw;
+      let changed = false;
+      if (maxOffset !== undefined && Number.isFinite(maxOffset)) {
+        const nextMax = Math.max(0, maxOffset);
+        if (nextMax !== s.max) {
+          s.max = nextMax;
+          changed = true;
+        }
+      }
+      if (delta && Number.isFinite(delta)) {
+        // 虚拟化尺寸修正：virtualizer 把滚动偏移补偿 delta（正为向下），
+        // 引擎位移为负，因此 pos/raw/target 同步减 delta。
+        // 历史采样存的是绝对位移，必须一起平移，否则 delayed - pos 会凭空多出 delta
+        // 的滞后偏置，把卡片弹簧目标突然推高；vel 保留，修正瞬间不会打断惯性。
+        const shift = -delta;
+        s.pos += shift;
+        s.raw += shift;
+        s.target += shift;
+        for (const h of history) h.pos += shift;
+        changed = true;
+      }
+      if (!opts.bounce) {
+        // 无回弹模式：所有位移都必须落在 [-max, 0]，否则 raw 越界会让 tick 永远无法静止
+        const p = clamp(s.pos, -s.max, 0);
+        const r = clamp(s.raw, -s.max, 0);
+        const t = clamp(s.target, -s.max, 0);
+        if (p !== s.pos || r !== s.raw || t !== s.target) {
+          // 位移被钳到边界时清掉速度：否则残留的越界速度会带着弹簧冲出边界再弹回，
+          // 无回弹模式下仍能看到一截过冲
+          if (p !== s.pos) s.vel = 0;
+          s.pos = p;
+          s.raw = r;
+          s.target = t;
+          changed = true;
+        }
+      } else {
+        // 与 measure() 一致：只收拢越界目标，不主动放开此前被旧上限截断的目标
+        const r = clamp(s.raw, -s.max, 0);
+        if (r !== s.raw) {
+          s.raw = r;
+          changed = true;
+        }
+      }
+      if (!changed) return;
+      // 拖拽中发生尺寸修正 / 上限变化：拖拽基准也要同步平移，
+      // 否则下一次 pointermove 仍按旧基准算 raw，位移会跳回修正前的位置。
+      // 用 s.raw 的实际变化量（含边界钳制）对齐，保证 startRaw + (clientY - startY)
+      // 与当前位移保持同一对应关系
+      if (dragSession) dragSession.startRaw += s.raw - beforeRaw;
+      apply();
+      report(true);
+      // 目标被收拢或位移越界时，即使弹簧当前静止也要起帧把内容拉回边界
+      if (s.raw !== s.target || s.raw !== s.pos || s.raw > 0 || s.raw < -s.max) start();
+    },
     getOffset() {
       return s.pos;
     },
@@ -853,11 +1022,23 @@ export function createSpringScroll(
     start,
     update(partial) {
       if (destroyed) return;
+      // 显式传入 damping / zoomDamping 才覆盖默认推导值；
+      // React 绑定层每次传完整对象，未传的字段以 undefined 出现（用户移除该 prop 时同样如此）
+      if (Object.prototype.hasOwnProperty.call(partial, "damping")) {
+        dampingExplicit = partial.damping !== undefined;
+      }
+      if (Object.prototype.hasOwnProperty.call(partial, "zoomDamping")) {
+        zoomDampingExplicit = partial.zoomDamping !== undefined;
+      }
       // 跳过显式 undefined，避免未传字段把当前生效配置清掉（理由同 resolveOptions）
       const merged = { ...opts } as Record<string, unknown>;
       for (const [key, value] of Object.entries(partial)) {
         if (value !== undefined) merged[key] = value;
       }
+      // 阻尼不是显式指定时不沿用旧推导值：stiffness / mass / zoomStiffness 变化后需重新推导，
+      // 否则动态调刚度会留下旧阻尼，临界阻尼比被破坏而过冲或发肉
+      if (!dampingExplicit) delete merged.damping;
+      if (!zoomDampingExplicit) delete merged.zoomDamping;
       opts = resolveOptions(merged as SpringScrollOptions);
       refreshItems();
       start();
@@ -873,6 +1054,20 @@ export function createSpringScroll(
       window.removeEventListener("pointermove", handlePointerMove);
       window.removeEventListener("pointerup", handlePointerUp);
       window.removeEventListener("pointercancel", handlePointerUp);
+      if (dragSession) {
+        // 拖拽中途销毁：清掉拖拽期间写入的样式、指针捕获与待移除的 click 拦截
+        const pointerId = dragSession.id;
+        vp.style.removeProperty("user-select");
+        vp.style.removeProperty("-webkit-user-select");
+        try {
+          vp.releasePointerCapture(pointerId);
+        } catch {
+          /* 未捕获或环境不支持时忽略 */
+        }
+      }
+      window.clearTimeout(clickSwallowTimer);
+      clickSwallowTimer = 0;
+      vp.removeEventListener("click", swallowClick, true);
       if (s.raf) cancelAnimationFrame(s.raf);
       s.raf = 0;
       s.lastTime = 0;
@@ -882,6 +1077,7 @@ export function createSpringScroll(
       items = [];
       history.length = 0;
       content.style.transform = "";
+      lastTransform = "";
     },
   };
 

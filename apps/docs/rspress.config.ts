@@ -49,8 +49,7 @@ export default defineConfig({
       { icon: "github", mode: "link", content: "https://github.com/SuperBigSniper/sniperKit" },
     ],
     footer: {
-      message: "Released under the MIT License.",
-      copyright: "Copyright © 2027 SniperKit contributors",
+      message: "Released under the MIT License. Copyright © 2027 SniperKit contributors",
     },
   },
 });

@@ -1,4 +1,4 @@
-import { CSSProperties, HTMLAttributes, ReactNode } from "react";
+import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
 import styles from "./SpringScroll.module.css";
 
 export interface SpringMediaProps extends HTMLAttributes<HTMLDivElement> {

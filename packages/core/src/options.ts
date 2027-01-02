@@ -75,6 +75,14 @@ export interface SpringScrollInstance {
   scrollTo: (offset: number, immediate?: boolean) => void;
   /** 相对当前位移滚动 delta px */
   scrollBy: (delta: number) => void;
+  /**
+   * 外部驱动的即时偏移补偿（供虚拟化尺寸修正使用）。
+   * delta 为滚动坐标系的补偿量（正 = 往下），会同步平移当前位移、目标与历史采样，
+   * 但保留速度与卡片交错状态，避免修正打断惯性；
+   * 同时按新的可滚动距离收拢越界目标（关闭回弹时直接钳制到位），
+   * maxOffset 可选，用于同步虚拟列表的最新可滚动距离（零布局读取）
+   */
+  shiftOffset: (delta: number, maxOffset?: number) => void;
   /** 当前渲染位移（0 表示顶部，负数向下） */
   getOffset: () => number;
   /** 最大可滚动距离 */

@@ -15,7 +15,7 @@ sniperkit 引擎负责弹簧手感、卡片交错滞后与媒体缩放。
 
 ```tsx preview
 import { CSSProperties } from "react";
-import { SpringScrollVirtual, SpringItem, SpringMedia } from "sniperkit-react";
+import { SpringScrollVirtual, SpringMedia } from "sniperkit-react";
 import "sniperkit-react/styles.css";
 
 // 花卉图片来自 Unsplash CDN
@@ -43,6 +43,8 @@ export default function Demo() {
           background: "#3a423b",
           borderRadius: 24,
           padding: 16,
+          maxWidth: 400,
+          margin: "0 auto",
           color: ink,
           // 暗色界面给媒体一个占位底色，图片未到时不闪白
           "--snk-media-bg": "rgba(255, 255, 255, 0.08)",
@@ -86,7 +88,7 @@ export default function Demo() {
       <SpringScrollVirtual
         height={640}
         count={COUNT}
-        estimateSize={(i) => (i % 7 === 3 ? 84 : 94)}
+        estimateSize={(i) => (i % 7 === 3 ? 98 : i % 2 === 0 ? 80 : 90)}
         gap={10}
         overscan={4}
         fadeTop={64}
@@ -99,8 +101,7 @@ export default function Demo() {
           // 每 7 条插一张文章卡（阅读卡片，无媒体缩放）
           if (index % 7 === 3) {
             return (
-              <SpringItem
-                as="article"
+              <article
                 style={{
                   display: "flex",
                   alignItems: "center",
@@ -122,15 +123,14 @@ export default function Demo() {
                 <SpringMedia style={{ width: 64, height: 56, borderRadius: 10, flexShrink: 0 }}>
                   <img src={IMG("photo-1487070183336-b863922373d4", 160, 140)} alt="" />
                 </SpringMedia>
-              </SpringItem>
+              </article>
             );
           }
           // 商品卡：缩略图高度交替，行高不均匀，measureElement 逐行动态测量
           const p = PRODUCTS[index % PRODUCTS.length];
           const imgH = index % 2 ? 74 : 64;
           return (
-            <SpringItem
-              as="article"
+            <article
               style={{
                 display: "flex",
                 alignItems: "center",
@@ -173,7 +173,7 @@ export default function Demo() {
               >
                 +
               </div>
-            </SpringItem>
+            </article>
           );
         }}
       </SpringScrollVirtual>
@@ -196,8 +196,8 @@ export default function Demo() {
 了解这几条可以避开集成时的坑：
 
 - **两层 transform**：组件内部为每条渲染一个绝对定位的行包装层（virtualizer 写
-  `translateY` 定位），交错滞后写在里面的 `SpringItem` 上。两层互不干扰，
-  **不要**把行定位和卡片合并到同一个元素上
+  `translateY` 定位），并在行内自动包一层 `SpringItem` 承载交错滞后。两层互不干扰，
+  **不要**把行定位和卡片合并到同一个元素上，也不要在 `children` 里再包一个 `SpringItem`
 - **测量走 virtualizer**：虚拟化下 `offsetTop` 链失效，引擎通过内部测量源读取
   virtualizer 的 `item.start` / `item.size`；行高由 `measureElement` 动态测量，
   所以 `estimateSize` 给偏大估值能减少落位跳动
@@ -207,6 +207,13 @@ export default function Demo() {
   只有可见范围 / 总高度变化才触发 React 重渲染，并同步引擎重新收集卡片
 - **overscan 边界**：视口外的卡片不存在，交错链在渲染范围边缘断开——
   那些位置本来就不可见，视觉上无感
+- **`onScroll` 里可同步改偏移**：回调内同步调用 `scrollTo` / `scrollBy`（含 `immediate`）
+  产生的重入通知会在回调返回后合并补发（最多 4 轮），virtualizer 的可见范围会跟上最终位移；
+  不要在回调里无条件反复改偏移
+- **动态行高不打断拖拽**：拖拽中发生行高修正（virtualizer 尺寸补偿）会同步拖拽基准，
+  内容不会跳回修正前的位置，惯性也保留
+- **弹层用 portal**：行包装层带 `contain: layout style`，行内 `position: fixed` 的弹层
+  会改成相对行定位并可能被裁切，下拉 / 气泡请挂到 `body`
 
 ## Props
 
@@ -221,7 +228,7 @@ export default function Demo() {
 | `overscan`               | `number`                       | `3`      | 视口外额外渲染的条数                        |
 | `gap`                    | `number`                       | `0`      | 相邻行间距 px，替代 margin                  |
 | `getItemKey`             | `(index: number) => Key`       | —        | 列表项稳定 key（默认用 index）              |
-| `children`               | `(index: number) => ReactNode` | 必填     | 渲染第 index 条；卡片用 SpringItem 包裹     |
+| `children`               | `(index: number) => ReactNode` | 必填     | 渲染第 index 条；无需再包 `SpringItem`      |
 | `height`                 | `number \| string`             | `'100%'` | 容器高度，数字按 px                         |
 | `fadeTop` / `fadeBottom` | `number`                       | `0`      | 上下渐隐遮罩高度 px，0 关闭                 |
 
