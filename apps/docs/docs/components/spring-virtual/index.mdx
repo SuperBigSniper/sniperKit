@@ -9,16 +9,17 @@ sniperkit 引擎负责弹簧手感、卡片交错滞后与媒体缩放。
 
 ## 基础示例
 
-一个暗色花卉商店信息流：商品卡（图片高度交替，展示动态测量）与文章卡穿插，
-滚轮 / 拖拽滚动，卡片交错滞后，上下渐隐遮罩。打开控制台可以看到
+一个暗色花卉商店信息流：紧凑的商品横卡（缩略图高度交替，展示动态测量）与文章卡穿插，
+一屏能看到四五行，滚轮 / 拖拽滚动时卡片交错滞后和上下渐隐都更明显。打开控制台可以看到
 视口外没有多余的 DOM 节点。
 
 ```tsx preview
+import { CSSProperties } from "react";
 import { SpringScrollVirtual, SpringItem, SpringMedia } from "sniperkit-react";
 import "sniperkit-react/styles.css";
 
 // 花卉图片来自 Unsplash CDN
-const IMG = (id: string, w = 800, h = 600) =>
+const IMG = (id: string, w = 240, h = 240) =>
   `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${w}&h=${h}&q=70`;
 
 const PRODUCTS = [
@@ -30,25 +31,36 @@ const PRODUCTS = [
   { name: "Sunflower SF-560", price: "$19.99", img: IMG("photo-1455659817273-f96807779a8a") },
 ];
 
-const COUNT = 40;
+const COUNT = 60;
 const ink = "rgba(255, 255, 255, 0.92)";
 const muted = "rgba(255, 255, 255, 0.55)";
 
 export default function Demo() {
   return (
-    <div style={{ background: "#3a423b", borderRadius: 24, padding: 20, color: ink }}>
+    <div
+      style={
+        {
+          background: "#3a423b",
+          borderRadius: 24,
+          padding: 16,
+          color: ink,
+          // 暗色界面给媒体一个占位底色，图片未到时不闪白
+          "--snk-media-bg": "rgba(255, 255, 255, 0.08)",
+        } as CSSProperties
+      }
+    >
       {/* 顶栏：图标 + 标题 + 配送预估 + 头像 */}
-      <div style={{ display: "flex", alignItems: "center", gap: 14, padding: "2px 4px 16px" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "2px 2px 12px" }}>
         <div
           style={{
-            width: 42,
-            height: 42,
-            borderRadius: 14,
+            width: 34,
+            height: 34,
+            borderRadius: 10,
             background: "#ece5d8",
             display: "grid",
             gridTemplateColumns: "1fr 1fr",
-            gap: 4,
-            padding: 11,
+            gap: 3,
+            padding: 8,
           }}
         >
           {[0, 1, 2, 3].map((k) => (
@@ -56,15 +68,15 @@ export default function Demo() {
           ))}
         </div>
         <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 22, fontWeight: 700, lineHeight: 1.15 }}>Home</div>
-          <div style={{ fontSize: 13, color: muted, marginTop: 2 }}>
+          <div style={{ fontSize: 17, fontWeight: 700, lineHeight: 1.15 }}>Home</div>
+          <div style={{ fontSize: 11, color: muted, marginTop: 2 }}>
             Estimated delivery time 20 min
           </div>
         </div>
         <div
           style={{
-            width: 36,
-            height: 36,
+            width: 30,
+            height: 30,
             borderRadius: "50%",
             background: "radial-gradient(circle at 35% 30%, #e8c9a8, #8a5a3c)",
           }}
@@ -72,69 +84,94 @@ export default function Demo() {
       </div>
 
       <SpringScrollVirtual
-        height={480}
+        height={640}
         count={COUNT}
-        estimateSize={(i) => (i % 7 === 3 ? 220 : i % 2 ? 280 : 240)}
-        gap={18}
+        estimateSize={(i) => (i % 7 === 3 ? 84 : 94)}
+        gap={10}
         overscan={4}
-        fadeTop={90}
-        fadeBottom={70}
+        fadeTop={64}
+        fadeBottom={52}
+        zoomScale={1.35}
+        zoomBottom={90}
+        zoomRange={120}
       >
         {(index) => {
           // 每 7 条插一张文章卡（阅读卡片，无媒体缩放）
           if (index % 7 === 3) {
             return (
-              <SpringItem as="article" style={{ padding: "14px 2px 4px" }}>
-                <h3
-                  style={{
-                    margin: 0,
-                    fontSize: 23,
-                    fontWeight: 600,
-                    lineHeight: 1.35,
-                    color: ink,
-                  }}
-                >
-                  Making flowers last longer: 9 tricks from professional florists
-                </h3>
-                <div
-                  style={{
-                    height: 1,
-                    background: "rgba(255,255,255,0.14)",
-                    margin: "16px 0 14px",
-                  }}
-                />
-                <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
-                  <span style={{ fontSize: 15, flex: 1 }}>
-                    Read more <span style={{ letterSpacing: 4 }}>⟶</span>
-                  </span>
-                  <SpringMedia style={{ width: 104, height: 72, borderRadius: 14, flexShrink: 0 }}>
-                    <img
-                      src={IMG("photo-1487070183336-b863922373d4", 300, 200)}
-                      alt=""
-                      style={{ width: "100%", height: "100%", objectFit: "cover" }}
-                    />
-                  </SpringMedia>
+              <SpringItem
+                as="article"
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 12,
+                  padding: "10px 12px",
+                  borderRadius: 14,
+                  background: "rgba(255,255,255,0.09)",
+                }}
+              >
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 10, color: "#d9c6a5", letterSpacing: 1 }}>JOURNAL</div>
+                  <div style={{ fontSize: 13, fontWeight: 600, lineHeight: 1.35, marginTop: 3 }}>
+                    Making flowers last longer: 9 tricks from florists
+                  </div>
+                  <div style={{ fontSize: 11, color: muted, marginTop: 4 }}>
+                    Read more <span style={{ letterSpacing: 3 }}>⟶</span>
+                  </div>
                 </div>
+                <SpringMedia style={{ width: 64, height: 56, borderRadius: 10, flexShrink: 0 }}>
+                  <img src={IMG("photo-1487070183336-b863922373d4", 160, 140)} alt="" />
+                </SpringMedia>
               </SpringItem>
             );
           }
-          // 商品卡：图片高度交替，行高不均匀，measureElement 逐行动态测量
+          // 商品卡：缩略图高度交替，行高不均匀，measureElement 逐行动态测量
           const p = PRODUCTS[index % PRODUCTS.length];
-          const imgH = index % 2 ? 230 : 190;
+          const imgH = index % 2 ? 74 : 64;
           return (
-            <SpringItem as="article">
-              <SpringMedia style={{ height: imgH, borderRadius: 18 }}>
-                <img
-                  src={p.img}
-                  alt={p.name}
-                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
-                />
+            <SpringItem
+              as="article"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 12,
+                padding: 8,
+                borderRadius: 14,
+                background: "rgba(255,255,255,0.06)",
+              }}
+            >
+              <SpringMedia style={{ width: 70, height: imgH, borderRadius: 10, flexShrink: 0 }}>
+                <img src={p.img} alt={p.name} />
               </SpringMedia>
-              <div style={{ padding: "12px 4px 0" }}>
-                <div style={{ fontSize: 16, fontWeight: 600 }}>{p.name}</div>
-                <div style={{ fontSize: 14, color: muted, marginTop: 3 }}>
-                  {p.price} <span style={{ margin: "0 3px" }}>/</span> a piece
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div
+                  style={{
+                    fontSize: 14,
+                    fontWeight: 600,
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                  }}
+                >
+                  {p.name}
                 </div>
+                <div style={{ fontSize: 12, color: muted, marginTop: 4 }}>
+                  {p.price} <span style={{ margin: "0 2px" }}>/</span> a piece
+                </div>
+              </div>
+              <div
+                style={{
+                  fontSize: 14,
+                  width: 26,
+                  height: 26,
+                  borderRadius: "50%",
+                  display: "grid",
+                  placeItems: "center",
+                  background: "rgba(255,255,255,0.1)",
+                  flexShrink: 0,
+                }}
+              >
+                +
               </div>
             </SpringItem>
           );

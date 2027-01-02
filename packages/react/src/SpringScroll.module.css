@@ -14,6 +14,9 @@
 
   /* 媒体裁切框默认圆角（0 = 不裁圆角，跟随卡片自身样式） */
   --snk-media-radius: 0px;
+
+  /* 媒体加载完成前的占位底色（图片多的列表建议给个低调的灰） */
+  --snk-media-bg: transparent;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -47,12 +50,24 @@
   position: relative;
   overflow: hidden;
   border-radius: var(--snk-media-radius, 0px);
+  /* 图片未加载时的占位底色，避免闪白 */
+  background: var(--snk-media-bg, transparent);
 }
 /* 真正被缩放的内容层，transform 由引擎写入 */
 .mediaInner {
   width: 100%;
   height: 100%;
   will-change: transform;
+}
+/* 直接子级媒体元素默认铺满裁切框：不用每个用法都手写三件套，
+   也规避 img 默认 inline 造成的基线空隙；非直接子级或想用
+   contain 模式时仍可自行覆盖 */
+.mediaInner > img,
+.mediaInner > video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 /* 虚拟列表占位层：撑起内容总高度，虚拟行在其内绝对定位 */

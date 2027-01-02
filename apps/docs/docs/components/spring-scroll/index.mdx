@@ -5,54 +5,118 @@
 
 ## 基础示例
 
-滚轮 / 拖拽滚动，卡片交错滞后，媒体滑向底部边缘时放大（`zoomBottom`），
-顶部与底部有渐隐遮罩（`fadeTop` / `fadeBottom`）。
+暗色花卉商店信息流：紧凑的商品横卡一屏可见四五行，滚轮 / 拖拽滚动时卡片交错滞后，
+媒体滑向底部边缘时放大（`zoomBottom`），顶部与底部有渐隐遮罩（`fadeTop` / `fadeBottom`）。
 
 ```tsx preview
 import { SpringScroll, SpringItem, SpringMedia } from "sniperkit-react";
 import "sniperkit-react/styles.css";
 
-const ITEMS = Array.from({ length: 10 }, (_, i) => ({
-  id: i,
-  title: `卡片 ${i + 1}`,
-  hue: (i * 47) % 360,
-}));
+const IMG = (id: string) =>
+  `https://images.unsplash.com/${id}?auto=format&fit=crop&w=240&h=240&q=70`;
 
-const cardStyle: React.CSSProperties = {
-  display: "flex",
-  gap: 16,
-  alignItems: "center",
-  padding: 16,
-  marginBottom: 16,
-  borderRadius: 16,
-  background: "rgba(120, 120, 128, 0.12)",
-};
+const PRODUCTS = [
+  { name: "Pink tulip CL-102", price: "$28.54", img: IMG("photo-1520763185298-1b434c919102") },
+  { name: "Crimson rose RD-447", price: "$44.54", img: IMG("photo-1496062031456-07b8f162a322") },
+  { name: "Sakura branch SK-219", price: "$36.20", img: IMG("photo-1462275646964-a0e3386b89fa") },
+  { name: "Calla pink CL-813", price: "$31.90", img: IMG("photo-1469259943454-aa100abba749") },
+  { name: "Tulip meadow TL-330", price: "$24.75", img: IMG("photo-1468327768560-75b778cbb551") },
+  { name: "Sunflower SF-560", price: "$19.99", img: IMG("photo-1455659817273-f96807779a8a") },
+];
+
+const ink = "rgba(255, 255, 255, 0.92)";
+const muted = "rgba(255, 255, 255, 0.55)";
 
 export default function Demo() {
   return (
-    <SpringScroll height={420} fadeTop={110} fadeBottom={84} zoomScale={1.4} zoomBottom={130}>
-      <div style={{ padding: "0 20px 8px" }}>
-        {ITEMS.map((it) => (
-          <SpringItem key={it.id} as="article" style={cardStyle}>
-            <SpringMedia style={{ width: 96, height: 72, borderRadius: 12, flexShrink: 0 }}>
-              <div
-                style={{
-                  width: "100%",
-                  height: "100%",
-                  background: `linear-gradient(135deg, hsl(${it.hue} 70% 62%), hsl(${(it.hue + 60) % 360} 70% 45%))`,
-                }}
-              />
-            </SpringMedia>
-            <div>
-              <h3 style={{ margin: 0 }}>{it.title}</h3>
-              <p style={{ margin: "4px 0 0", opacity: 0.6, fontSize: 13 }}>
-                注意卡片间交错滞后与底部媒体放大
-              </p>
-            </div>
-          </SpringItem>
-        ))}
+    <div style={{ background: "#3a423b", borderRadius: 24, padding: 16, color: ink }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "2px 2px 12px" }}>
+        <div
+          style={{
+            width: 34,
+            height: 34,
+            borderRadius: 10,
+            background: "#ece5d8",
+            display: "grid",
+            gridTemplateColumns: "1fr 1fr",
+            gap: 3,
+            padding: 8,
+          }}
+        >
+          {[0, 1, 2, 3].map((k) => (
+            <div key={k} style={{ borderRadius: 2, background: "#3a423b" }} />
+          ))}
+        </div>
+        <div style={{ flex: 1 }}>
+          <div style={{ fontSize: 17, fontWeight: 700, lineHeight: 1.15 }}>Home</div>
+          <div style={{ fontSize: 11, color: muted, marginTop: 2 }}>
+            Estimated delivery time 20 min
+          </div>
+        </div>
+        <div
+          style={{
+            width: 30,
+            height: 30,
+            borderRadius: "50%",
+            background: "radial-gradient(circle at 35% 30%, #e8c9a8, #8a5a3c)",
+          }}
+        />
       </div>
-    </SpringScroll>
+
+      <SpringScroll
+        height={640}
+        fadeTop={64}
+        fadeBottom={52}
+        zoomScale={1.45}
+        zoomBottom={100}
+        zoomRange={130}
+      >
+        <div style={{ padding: "0 2px 8px" }}>
+          {Array.from({ length: 18 }, (_, i) => {
+            const p = PRODUCTS[i % PRODUCTS.length];
+            return (
+              <SpringItem
+                key={i}
+                as="article"
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 12,
+                  padding: 8,
+                  marginBottom: 10,
+                  borderRadius: 14,
+                  background: "rgba(255,255,255,0.06)",
+                }}
+              >
+                <SpringMedia style={{ width: 70, height: 70, borderRadius: 10, flexShrink: 0 }}>
+                  <img src={p.img} alt={p.name} />
+                </SpringMedia>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 14, fontWeight: 600 }}>{p.name}</div>
+                  <div style={{ fontSize: 12, color: muted, marginTop: 4 }}>
+                    {p.price} / a piece
+                  </div>
+                </div>
+                <div
+                  style={{
+                    fontSize: 14,
+                    width: 26,
+                    height: 26,
+                    borderRadius: "50%",
+                    display: "grid",
+                    placeItems: "center",
+                    background: "rgba(255,255,255,0.1)",
+                    flexShrink: 0,
+                  }}
+                >
+                  +
+                </div>
+              </SpringItem>
+            );
+          })}
+        </div>
+      </SpringScroll>
+    </div>
   );
 }
 ```
@@ -65,28 +129,38 @@ export default function Demo() {
 import { SpringScroll, SpringItem, SpringMedia } from "sniperkit-react";
 import "sniperkit-react/styles.css";
 
-const ITEMS = Array.from({ length: 8 }, (_, i) => ({
-  id: i,
-  hue: 190 + i * 14,
-}));
+const IMG = (id: string) =>
+  `https://images.unsplash.com/${id}?auto=format&fit=crop&w=480&h=240&q=70`;
+
+const FLOWERS = [
+  IMG("photo-1520763185298-1b434c919102"),
+  IMG("photo-1496062031456-07b8f162a322"),
+  IMG("photo-1462275646964-a0e3386b89fa"),
+  IMG("photo-1469259943454-aa100abba749"),
+  IMG("photo-1468327768560-75b778cbb551"),
+  IMG("photo-1455659817273-f96807779a8a"),
+];
 
 export default function Demo() {
   return (
-    <div style={{ position: "relative", height: 420 }}>
-      <SpringScroll height="100%" zoomOffset={72} zoomScale={1.5} zoomRange={200}>
-        <div style={{ padding: "88px 20px 8px" }}>
-          {ITEMS.map((it) => (
+    <div
+      style={{
+        position: "relative",
+        height: 640,
+        background: "#3a423b",
+        borderRadius: 24,
+        overflow: "hidden",
+      }}
+    >
+      <SpringScroll height="100%" zoomOffset={56} zoomScale={1.5} zoomRange={140} fadeBottom={52}>
+        <div style={{ padding: "68px 14px 8px" }}>
+          {Array.from({ length: 12 }, (_, i) => (
             <SpringItem
-              key={it.id}
-              style={{ height: 150, marginBottom: 16, borderRadius: 16, overflow: "hidden" }}
+              key={i}
+              style={{ height: 104, marginBottom: 10, borderRadius: 14, overflow: "hidden" }}
             >
               <SpringMedia style={{ height: "100%" }}>
-                <div
-                  style={{
-                    height: "100%",
-                    background: `linear-gradient(120deg, hsl(${it.hue} 65% 55%), hsl(${it.hue + 40} 65% 38%))`,
-                  }}
-                />
+                <img src={FLOWERS[i % FLOWERS.length]} alt="" />
               </SpringMedia>
             </SpringItem>
           ))}
@@ -98,16 +172,18 @@ export default function Demo() {
           top: 0,
           left: 0,
           right: 0,
-          height: 72,
+          height: 56,
           display: "flex",
           alignItems: "center",
-          padding: "0 20px",
-          background: "rgba(255,255,255,0.85)",
+          padding: "0 18px",
+          background: "rgba(47, 55, 49, 0.96)",
           backdropFilter: "blur(8px)",
+          color: "rgba(255,255,255,0.92)",
+          fontSize: 14,
           fontWeight: 700,
         }}
       >
-        固定头部（zoomOffset = 72）
+        固定头部（zoomOffset = 56）
       </div>
     </div>
   );
